@@ -16,6 +16,10 @@ build/
 # Data
 data/
 
+# Logs
+logs/
+*.log
+
 # IDE
 .idea/
 .vscode/

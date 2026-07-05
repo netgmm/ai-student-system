@@ -1,10 +1,11 @@
 import io
 import re
-import traceback
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+from backend.logger import logger
 
 _ocr_instance = None
 
@@ -46,7 +47,7 @@ def recognize_names_from_image_bytes(image_bytes: bytes, filename: str = "image.
         ocr = _get_ocr()
         raw_results = ocr.readtext(img_array)
     except Exception as e:
-        traceback.print_exc()
+        logger.critical("OCR recognition failed: %s", e, exc_info=True)
         raise RuntimeError(f"OCR 识别失败：{str(e)}")
 
     if not raw_results:

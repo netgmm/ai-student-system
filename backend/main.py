@@ -1,8 +1,9 @@
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 from pydantic import BaseModel
@@ -13,6 +14,7 @@ from backend.database import engine, Base, SessionLocal
 from backend.models import User, UserRole
 from backend.auth import router as auth_router
 from backend.agent import create_agent, execute_confirmed
+from backend.logger import logger
 import backend.tools as tools
 import backend.knowledge as knowledge
 import backend.ocr as ocr
@@ -100,6 +102,30 @@ app.add_middleware(
 app.include_router(auth_router)
 
 
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.critical(f"Unhandled exception: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "服务器内部错误，请稍后重试"},
+    )
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    start_time = time.time()
+    response = await call_next(request)
+    duration = time.time() - start_time
+    logger.info(
+        "%s %s -> %d (%.3fs)",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration,
+    )
+    return response
+
+
 @app.get("/api/knowledge/documents")
 def get_knowledge_documents(current_user: User = Depends(get_current_user)):
     return knowledge.list_documents()
@@ -163,8 +189,12 @@ class UpdateUserRoleRequest(BaseModel):
 def admin_list_users(current_user: User = Depends(require_admin)):
     try:
         return tools.list_users(current_user)
-    except Exception as e:
+    except ValueError as e:
+        logger.warning("admin_list_users failed: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.critical("admin_list_users unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="服务器内部错误")
 
 
 @app.post("/api/admin/users")
@@ -180,7 +210,14 @@ def admin_create_user(
             role=body.role,
         )
     except ValueError as e:
+        logger.warning("admin_create_user failed: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except PermissionError as e:
+        logger.warning("admin_create_user permission denied: %s", e)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except Exception as e:
+        logger.critical("admin_create_user unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="服务器内部错误")
 
 
 @app.delete("/api/admin/users/{user_id}")
@@ -191,7 +228,14 @@ def admin_delete_user(
     try:
         return tools.delete_user(current_user, user_id)
     except ValueError as e:
+        logger.warning("admin_delete_user failed: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except PermissionError as e:
+        logger.warning("admin_delete_user permission denied: %s", e)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except Exception as e:
+        logger.critical("admin_delete_user unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="服务器内部错误")
 
 
 @app.put("/api/admin/users/role")
@@ -206,7 +250,14 @@ def admin_update_user_role(
             new_role=body.new_role,
         )
     except ValueError as e:
+        logger.warning("admin_update_user_role failed: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except PermissionError as e:
+        logger.warning("admin_update_user_role permission denied: %s", e)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except Exception as e:
+        logger.critical("admin_update_user_role unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="服务器内部错误")
 
 
 @app.post("/api/chat")
@@ -240,9 +291,14 @@ def chat_confirm(
         result = execute_confirmed(current_user, body.confirm_data)
         return result
     except PermissionError as e:
+        logger.warning("chat_confirm permission denied: %s", e)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
+        logger.warning("chat_confirm failed: %s", e)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.critical("chat_confirm unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="服务器内部错误")
 
 
 class BatchImportRequest(BaseModel):
@@ -276,9 +332,14 @@ async def ocr_recognize(
             return {"success": True, "names": [], "class_hint": result.get("class_hint", ""), "message": result.get("message", "未识别到姓名")}
         return {"success": True, "names": names, "class_hint": result.get("class_hint", "")}
     except RuntimeError as e:
+        logger.warning("ocr_recognize runtime error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
+    except ValueError as e:
+        logger.warning("ocr_recognize failed: %s", e)
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"图片识别失败：{str(e)}")
+        logger.critical("ocr_recognize unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="图片识别失败，请稍后重试")
 
 
 @app.post("/api/ocr/import")
@@ -293,8 +354,15 @@ def ocr_batch_import(
             default_class=body.default_class,
         )
         return result.model_dump()
-    except Exception as e:
+    except ValueError as e:
+        logger.warning("ocr_batch_import failed: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except PermissionError as e:
+        logger.warning("ocr_batch_import permission denied: %s", e)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except Exception as e:
+        logger.critical("ocr_batch_import unexpected error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="批量导入失败")
 
 
 @app.get("/")

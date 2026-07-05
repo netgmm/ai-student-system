@@ -1,12 +1,12 @@
 import json
 import uuid
-import traceback
 from datetime import datetime, timezone
 from typing import AsyncGenerator
 
 from openai import AsyncOpenAI
 
 from backend.config import settings
+from backend.logger import logger
 from backend.models import User, UserRole, Student, Course, Score
 from backend.database import SessionLocal
 import backend.tools as tools
@@ -302,7 +302,7 @@ class Agent:
         except ValueError as e:
             return {"success": False, "error": str(e)}
         except Exception as e:
-            traceback.print_exc()
+            logger.critical("Tool execution error: %s", e, exc_info=True)
             return {"success": False, "error": f"工具异常：{str(e)}"}
 
     def _handle_delete_student_confirmation(self, student_id: str) -> dict:
@@ -420,7 +420,7 @@ class Agent:
                     })
 
         except Exception as e:
-            traceback.print_exc()
+            logger.critical("Agent run error: %s", e, exc_info=True)
             yield self._sse_event("error", {"error": f"服务异常：{str(e)}"})
             yield self._sse_event("done", {})
 
