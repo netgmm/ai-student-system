@@ -1,3 +1,12 @@
+/**
+ * AI 对话主页面 —— 教师的工作台
+ * - 使用 useChat Hook 与后端 Agent 进行 SSE 流式对话
+ * - 左侧：聊天窗口（消息列表 + 输入框 + 确认操作按钮）
+ * - 右侧：功能面板（KnowledgePanel 知识库管理 + OcrPanel 图片导入）
+ * - ReactMarkdown 渲染 AI 回复，支持 Markdown 格式
+ * - admin 角色访问时自动重定向到 /admin/users
+ */
+
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";

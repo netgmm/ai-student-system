@@ -1,3 +1,10 @@
+/**
+ * 管理员页面布局
+ * - 客户端角色守卫：非 admin 角色自动跳转到 /chat
+ * - 顶部导航栏：显示"管理后台"标题 + 当前用户名 + 退出登录按钮
+ * - children 渲染用户管理页面内容
+ */
+
 "use client";
 
 import { useEffect } from "react";

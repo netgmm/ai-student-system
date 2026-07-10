@@ -1,3 +1,11 @@
+"""
+JWT 认证依赖注入模块
+- 提供 get_current_user 依赖函数，从请求头 Bearer Token 中解析 JWT
+- 流程：提取 Token → 解码验证 → 从数据库查询用户 → 返回 User 对象
+- 验证失败返回 401（无法验证凭据）
+- 用于 FastAPI 路由的 Depends 依赖注入，实现自动认证
+"""
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt

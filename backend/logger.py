@@ -1,3 +1,11 @@
+"""
+结构化日志模块
+- 同时输出到控制台（StreamHandler）和文件（RotatingFileHandler）
+- 日志文件路径：logs/app.log，每个文件最大 10MB，保留 5 个备份
+- 日志格式：时间 - 模块名 - 日志级别 - 消息内容
+- 提供全局 logger 对象给其他模块直接导入使用
+"""
+
 import logging
 import os
 from logging.handlers import RotatingFileHandler

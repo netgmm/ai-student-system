@@ -1,3 +1,13 @@
+/**
+ * SSE 流式聊天 Hook —— 前端与后端 Agent 通信的核心
+ * - sendMessage：发送用户消息并接收 SSE 流式响应
+ * - stopGeneration：中止当前正在生成的 AI 回复
+ * - confirmAction：用户点击确认按钮后执行危险操作（删除学生/录入成绩）
+ * - flushSync 同步渲染确保真正的逐字打字效果（而非批量更新）
+ * - AbortController 控制请求生命周期，支持手动中止
+ * - SSE 事件类型处理：content（内容流）/ tool_start / tool_result / confirmation / error / done
+ */
+
 "use client";
 
 import { useState, useCallback, useRef } from "react";

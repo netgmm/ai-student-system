@@ -1,3 +1,12 @@
+/**
+ * React 错误边界组件
+ * - 使用 Class Component 实现（React 错误边界要求）
+ * - 捕获子组件树中的渲染时崩溃，展示友好回退 UI 替代白屏
+ * - 提供"重试"按钮，点击后重置错误状态重新渲染
+ * - 支持自定义 fallback UI（通过 props 传入）
+ * - 开发模式下在控制台输出详细错误信息（componentDidCatch）
+ */
+
 "use client";
 
 import React from "react";

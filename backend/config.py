@@ -1,3 +1,12 @@
+"""
+应用配置模块
+- 使用 pydantic-settings 从 .env 文件自动加载环境变量
+- 数据库连接（DATABASE_URL，默认 SQLite）
+- JWT 配置（SECRET_KEY 必填无默认值、ALGORITHM=HS256、过期时间）
+- OpenAI API 配置（API Key、BaseURL、模型名，支持兼容服务如 DeepSeek）
+- 启动时强制校验 SECRET_KEY 非空，防止使用不安全配置
+"""
+
 from pydantic_settings import BaseSettings
 
 

@@ -1,3 +1,11 @@
+"""
+认证路由模块（/api/auth/*）
+- 用户注册（/register）：校验用户名唯一性 → bcrypt 加密密码 → 返回 JWT
+- 用户登录（/login）：验证用户名密码 → 返回 JWT + 角色信息
+- 获取当前用户（/me）：从 JWT 解析用户信息并返回
+- JWT 签发：sub=用户ID，过期时间 60 分钟（可配置）
+"""
+
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status

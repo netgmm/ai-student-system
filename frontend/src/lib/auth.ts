@@ -1,3 +1,13 @@
+/**
+ * 前端认证管理工具模块
+ * - 登录后同时存入 localStorage（JS 读取）和 Cookie（middleware 校验）
+ * - saveAuth：登录成功后保存 token + username + role
+ * - clearAuth：退出登录时清理所有认证数据
+ * - getToken/getUsername/getRole：运行时读取认证状态
+ * - isAdmin/isAuthenticated：角色和登录状态判断
+ * - 支持 SSR 安全（typeof window 检查）
+ */
+
 const TOKEN_KEY = "access_token";
 const USERNAME_KEY = "username";
 const ROLE_KEY = "role";

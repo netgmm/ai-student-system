@@ -1,3 +1,10 @@
+/**
+ * 登录页面
+ * - 用户名 + 密码表单提交 → POST /api/auth/login
+ * - 登录成功：saveAuth 保存认证信息 → 按角色跳转（admin→/admin/users, teacher→/chat）
+ * - 登录失败：显示错误提示
+ */
+
 "use client";
 
 import { useState } from "react";

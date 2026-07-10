@@ -14,6 +14,8 @@
 | RAG 向量库 | ChromaDB（本地持久化）+ text-embedding-3-small |
 | OCR 识别 | EasyOCR（本地离线，无需 API） |
 | 认证 | JWT（python-jose）+ bcrypt 密码加密 |
+| 错误处理 | 全局异常兜底 + 三级错误分类 + ErrorBoundary + 结构化日志 |
+| Toast 通知 | sonner（轻量级 toast 库） |
 
 ## 系统架构
 
@@ -55,10 +57,11 @@ ai-student-system/
 │   ├── agent.py              # AI Agent 核心：Function Calling + SSE 流式
 │   ├── knowledge.py          # RAG 知识库：文档解析 + 向量化 + 检索
 │   ├── ocr.py                # 本地 OCR：EasyOCR 中文姓名识别
+│   ├── logger.py             # 结构化日志：RotatingFileHandler + StreamHandler
 │   └── requirements.txt
 ├── frontend/
 │   ├── app/
-│   │   ├── layout.tsx        # 根布局
+│   │   ├── layout.tsx        # 根布局（挂载 AppProviders）
 │   │   ├── page.tsx          # 首页 → 清除认证 → 跳转登录
 │   │   ├── login/page.tsx    # 登录页面
 │   │   ├── chat/page.tsx     # AI 对话页 + KnowledgePanel + OcrPanel
@@ -66,13 +69,21 @@ ai-student-system/
 │   │       ├── layout.tsx    # 管理员布局（含角色守卫）
 │   │       └── users/page.tsx # 用户管理 CRUD 页面
 │   ├── src/
+│   │   ├── components/
+│   │   │   ├── ErrorBoundary.tsx  # React 错误边界：捕获渲染崩溃 + 友好回退
+│   │   │   └── AppProviders.tsx   # 全局 Provider：ErrorBoundary + 全局错误监听 + Toaster
 │   │   ├── hooks/
 │   │   │   └── useChat.ts    # SSE 流式聊天 Hook（支持中止 + flushSync 逐字渲染）
 │   │   └── lib/
-│   │       └── auth.ts       # Token / 角色管理工具
+│   │       ├── auth.ts       # Token / 角色管理工具
+│   │       └── api-error.ts  # ApiError 类 + apiFetch 统一请求包装
 │   ├── middleware.ts          # Next.js Cookie 路由守卫
 │   ├── next.config.ts         # API 代理 + devIndicators 禁用
 │   └── package.json
+├── .trae/
+│   └── skills/
+│       └── bug-proofing/               # bug-proofing 技能定义
+├── logs/                                # 运行时日志目录
 ├── data/                      # 运行时生成（知识库存储）
 │   ├── chroma_db/             # ChromaDB 向量数据库文件
 │   └── *.xlsx / *.pdf         # 用户上传的文档
@@ -155,6 +166,46 @@ Agent 工作流：
 
 导入时自动处理去重（按学号+班级姓名双重检查）、未填写学号时自动生成唯一编号。
 
+### 7. 生产级错误处理基础设施
+
+项目已集成完整的三层错误处理体系：
+
+**后端 - 三层防御：**
+
+```
+全局异常兜底（Exception Handler）
+    └─→ 未处理异常 → 统一返回 "服务器内部错误"（不暴露堆栈）
+请求日志中间件
+    └─→ 记录每个请求的方法、路径、状态码、耗时
+三级错误分类
+    ├─ Retryable（可重试）：网络超时、限流 → WARNING + 自动重试
+    ├─ Actionable（可操作的）：参数错误、权限不足 → INFO + 返回具体原因
+    └─ Fatal（致命的）：未知异常 → CRITICAL + 通用错误消息
+结构化日志（logger.py）
+    └─→ RotatingFileHandler（10MB/5备份）+ StreamHandler 双输出
+    └─→ 替换所有 traceback.print_exc() → logger.critical(exc_info=True)
+```
+
+**前端 - 三层防御：**
+
+```
+ErrorBoundary（组件级）
+    └─→ 包裹根布局，捕获 React 渲染崩溃 → 友好 fallback UI
+全局错误监听器
+    ├─→ unhandledrejection：捕获未处理的 Promise 异常
+    └─→ window.onerror：捕获未 catch 的运行时错误
+API 层统一包装（api-error.ts）
+    ├─→ ApiError 类：含 status + retryable 标记
+    └─→ apiFetch 函数：统一 fetch 封装，5xx → 可重试
+Toast 通知（sonner）
+    └─→ 顶部居中彩色 Toast，用户可感知错误
+```
+
+**安全加固：**
+- SECRET_KEY 不再有硬编码默认值，必须通过 `.env` 设置
+- 生产环境错误响应不再暴露内部堆栈信息
+- 日志目录 `logs/` 已加入 `.gitignore`
+
 ## 快速启动
 
 ### 1. 配置环境变量
@@ -163,13 +214,16 @@ Agent 工作流：
 cp .env.example .env
 ```
 
-编辑 `.env`，填入 API Key：
+编辑 `.env`，填入 API Key 和 SECRET_KEY：
 
 ```env
+SECRET_KEY=your-random-secret-key-at-least-32-chars
 OPENAI_API_KEY=sk-your-api-key
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o
 ```
+
+> ⚠️ **SECRET_KEY 必须设置**，不再有默认值。建议使用随机生成的 32+ 位密钥。
 
 ### 2. 安装后端依赖
 
@@ -335,7 +389,7 @@ Score (成绩)
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
 | DATABASE_URL | sqlite:///./student.db | SQLite 数据库路径 |
-| SECRET_KEY | (内置密钥) | JWT 签名密钥 |
+| SECRET_KEY | （必填，无默认值） | JWT 签名密钥，至少 32 字符 |
 | ALGORITHM | HS256 | JWT 签名算法 |
 | ACCESS_TOKEN_EXPIRE_MINUTES | 60 | Token 过期时间（分钟） |
 | OPENAI_API_KEY | (必填) | OpenAI API 密钥 |

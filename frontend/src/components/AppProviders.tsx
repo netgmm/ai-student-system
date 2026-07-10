@@ -1,3 +1,10 @@
+/**
+ * 全局 Provider 组件 —— 挂载到根布局，包裹整个应用
+ * - ErrorBoundary：捕获子组件渲染崩溃
+ * - 全局错误监听器：unhandledrejection（未处理的 Promise 异常）+ window.onerror（运行时错误）
+ * - sonner Toaster：顶部居中的 Toast 通知，richColors 彩色主题
+ */
+
 "use client";
 
 import { useEffect } from "react";
